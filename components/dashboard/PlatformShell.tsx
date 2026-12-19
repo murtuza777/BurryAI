@@ -9,13 +9,16 @@ import {
   Briefcase,
   CalendarRange,
   ChevronDown,
+  CreditCard,
   Home,
   LogOut,
   Monitor,
   Moon,
+  Receipt,
   Scissors,
   Search,
   Sun,
+  TrendingUp,
   User
 } from 'lucide-react'
 
@@ -28,6 +31,9 @@ import { getFinancialProfile } from '@/lib/financial-client'
 
 const NAV_ITEMS = [
   { href: '/dashboard', label: 'Overview', shortLabel: 'Home', icon: Home },
+  { href: '/dashboard/expenses', label: 'Expenses', shortLabel: 'Spend', icon: Receipt },
+  { href: '/dashboard/income', label: 'Income', shortLabel: 'Earn', icon: TrendingUp },
+  { href: '/dashboard/loans', label: 'Loans', shortLabel: 'Loans', icon: CreditCard },
   { href: '/dashboard/advisor', label: 'AI Advisor', shortLabel: 'Advisor', icon: Bot },
   { href: '/dashboard/opportunities', label: 'Opportunities', shortLabel: 'Jobs', icon: Briefcase },
   { href: '/dashboard/cost-cutter', label: 'Cost Cutter', shortLabel: 'Cuts', icon: Scissors },

@@ -233,6 +233,10 @@ export async function updateFinancialProfile(
   return payload.profile
 }
 
+export async function updateIncome(monthlyIncome: number): Promise<FinancialProfile> {
+  return updateFinancialProfile({ monthly_income: monthlyIncome })
+}
+
 export async function getFinancialSummary(): Promise<FinancialSummary> {
   const response = await apiRequest("financial-summary", { method: "GET" })
   if (!response.ok) throw new Error(await parseError(response))
@@ -253,6 +257,45 @@ export async function createExpense(input: {
   date?: string
 }): Promise<ExpenseItem> {
   const response = await apiRequest("expenses", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(input)
+  })
+  if (!response.ok) throw new Error(await parseError(response))
+  const payload = (await response.json()) as { expense: ExpenseItem }
+  return payload.expense
+}
+
+export async function updateExpense(
+  id: string,
+  input: {
+    amount: number
+    category: string
+    description?: string
+    date?: string
+  }
+): Promise<ExpenseItem> {
+  const response = await apiRequest(`expenses/${id}`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(input)
+  })
+  if (!response.ok) throw new Error(await parseError(response))
+  const payload = (await response.json()) as { expense: ExpenseItem }
+  return payload.expense
+}
+
+export async function createRecurringEntry(input: {
+  amount: number
+  category?: string
+  description?: string
+  date?: string
+}): Promise<ExpenseItem> {
+  const response = await apiRequest("expenses/recurring", {
     method: "POST",
     headers: {
       "Content-Type": "application/json"
@@ -587,4 +630,17 @@ export async function deleteExpense(id: string): Promise<void> {
 export async function deleteLoan(id: string): Promise<void> {
   const response = await apiRequest(`loans/${id}`, { method: "DELETE" })
   if (!response.ok) throw new Error(await parseError(response))
+}
+
+export async function recordLoanPayment(id: string, amount: number): Promise<LoanItem> {
+  const response = await apiRequest(`loans/${id}/payment`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ amount })
+  })
+  if (!response.ok) throw new Error(await parseError(response))
+  const payload = (await response.json()) as { loan: LoanItem }
+  return payload.loan
 }
