@@ -62,6 +62,30 @@ const MODE_OPTIONS: Array<{ value: ModeFilter; label: string; icon: typeof MapPi
 
 const RADIUS_OPTIONS = [10, 25, 50, 100]
 const RESULT_OPTIONS = [24, 42, 60]
+const HIDDEN_OPPORTUNITIES_STORAGE_KEY = 'burryai.hiddenOpportunities'
+const SEEN_OPPORTUNITIES_STORAGE_KEY = 'burryai.seenOpportunities'
+
+function readStoredIdList(key: string): string[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.localStorage.getItem(key)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((value): value is string => typeof value === 'string')
+  } catch {
+    return []
+  }
+}
+
+function writeStoredIdList(key: string, values: string[]): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(key, JSON.stringify(values))
+  } catch {
+    // Ignore storage failures (private mode, quota, etc.).
+  }
+}
 const SOURCE_BUCKET_ORDER: SourceBucket[] = ['hidden', 'direct', 'standard', 'popular']
 const SOURCE_BUCKET_LABELS: Record<SourceBucket, { title: string; description: string }> = {
   hidden: {
@@ -210,6 +234,49 @@ export default function DashboardOpportunitiesPage() {
   const [showIntro, setShowIntro] = useState(false)
   const [error, setError] = useState('')
   const [searchResult, setSearchResult] = useState<OpportunitySearchResponse | null>(null)
+  const [hiddenIds, setHiddenIds] = useState<string[]>([])
+  const [seenIds, setSeenIds] = useState<string[]>([])
+  const [showHidden, setShowHidden] = useState(false)
+  const [storageHydrated, setStorageHydrated] = useState(false)
+
+  useEffect(() => {
+    setHiddenIds(readStoredIdList(HIDDEN_OPPORTUNITIES_STORAGE_KEY))
+    setSeenIds(readStoredIdList(SEEN_OPPORTUNITIES_STORAGE_KEY))
+    setStorageHydrated(true)
+  }, [])
+
+  const hideOpportunity = useCallback((id: string) => {
+    setHiddenIds((prev) => {
+      if (prev.includes(id)) return prev
+      const next = [...prev, id]
+      writeStoredIdList(HIDDEN_OPPORTUNITIES_STORAGE_KEY, next)
+      return next
+    })
+  }, [])
+
+  const unhideOpportunity = useCallback((id: string) => {
+    setHiddenIds((prev) => {
+      if (!prev.includes(id)) return prev
+      const next = prev.filter((value) => value !== id)
+      writeStoredIdList(HIDDEN_OPPORTUNITIES_STORAGE_KEY, next)
+      return next
+    })
+  }, [])
+
+  useEffect(() => {
+    if (!searchResult || !storageHydrated) return
+    const hiddenSet = new Set(hiddenIds)
+    const known = new Set(seenIds)
+    const missing = searchResult.opportunities
+      .map((item) => item.id)
+      .filter((id) => !hiddenSet.has(id) && !known.has(id))
+    if (missing.length === 0) return
+    setSeenIds((prev) => {
+      const next = Array.from(new Set([...prev, ...missing]))
+      writeStoredIdList(SEEN_OPPORTUNITIES_STORAGE_KEY, next)
+      return next
+    })
+  }, [searchResult, storageHydrated, hiddenIds, seenIds])
 
   const [profileDraft, setProfileDraft] = useState<OpportunityProfileDraft>(EMPTY_PROFILE_DRAFT)
 
@@ -386,14 +453,20 @@ export default function DashboardOpportunitiesPage() {
   }, [authLoading, isGuest, hydrateProfileDraft, runSearchWithDraft])
 
   const remoteRegions = useMemo(() => fromCsv(profileDraft.remoteRegionsCsv), [profileDraft.remoteRegionsCsv])
-  const groupedResults = useMemo(() => {
+  const hiddenIdSet = useMemo(() => new Set(hiddenIds), [hiddenIds])
+  const seenIdSet = useMemo(() => new Set(seenIds), [seenIds])
+  const filteredOpportunities = useMemo(() => {
     if (!searchResult) return []
-
+    return searchResult.opportunities.filter(
+      (item) => !hiddenIdSet.has(item.id) || (showHidden && seenIdSet.has(item.id))
+    )
+  }, [searchResult, hiddenIdSet, showHidden, seenIdSet])
+  const groupedResults = useMemo(() => {
     return SOURCE_BUCKET_ORDER.map((bucket) => ({
       bucket,
-      items: searchResult.opportunities.filter((item) => item.source_bucket === bucket)
+      items: filteredOpportunities.filter((item) => item.source_bucket === bucket)
     })).filter((group) => group.items.length > 0)
-  }, [searchResult])
+  }, [filteredOpportunities])
   const hasSavedOpportunityProfile = useMemo(
     () =>
       isOpportunityProfileConfigured({
@@ -675,16 +748,25 @@ export default function DashboardOpportunitiesPage() {
               <p className="text-xs uppercase tracking-[0.22em] text-slate-500 dark:text-slate-400">Results</p>
               <div className="mt-1 flex items-center gap-2">
                 <h3 className="text-lg font-semibold text-slate-900 sm:text-xl dark:text-slate-100">
-                  {searchResult ? `${searchResult.opportunities.length} matched listings` : 'No search run yet'}
+                  {searchResult ? `${filteredOpportunities.length} matched listings` : 'No search run yet'}
                 </h3>
                 {searching ? <Loader2 className="h-4 w-4 animate-spin text-cyan-500 dark:text-cyan-300" /> : null}
               </div>
             </div>
-            {searchResult ? (
-              <Badge className="shrink-0 border-slate-200 bg-slate-100 text-slate-700 capitalize dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200">
-                Mode: {searchResult.filters_applied.mode}
-              </Badge>
-            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              {searchResult ? (
+                <ToggleButton
+                  active={showHidden}
+                  label="Show hidden"
+                  onClick={() => setShowHidden((prev) => !prev)}
+                />
+              ) : null}
+              {searchResult ? (
+                <Badge className="shrink-0 border-slate-200 bg-slate-100 text-slate-700 capitalize dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200">
+                  Mode: {searchResult.filters_applied.mode}
+                </Badge>
+              ) : null}
+            </div>
           </div>
         </div>
 
@@ -702,11 +784,15 @@ export default function DashboardOpportunitiesPage() {
                 : 'Use Profile details once, then this page stays focused on hidden and useful opportunities.'}
             </p>
           </div>
-        ) : searchResult.opportunities.length === 0 ? (
+        ) : filteredOpportunities.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-8 text-center dark:border-slate-700 dark:bg-slate-950/40 sm:p-10">
-            <p className="text-base font-medium text-slate-800 dark:text-slate-200">No strong listings matched these filters</p>
+            <p className="text-base font-medium text-slate-800 dark:text-slate-200">
+              {searchResult.opportunities.length > 0 ? 'All listings in this view are hidden' : 'No strong listings matched these filters'}
+            </p>
             <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-              Try switching mode, broadening skills, or using a shorter search phrase.
+              {searchResult.opportunities.length > 0
+                ? 'Turn on Show hidden to bring them back, or try a new search.'
+                : 'Try switching mode, broadening skills, or using a shorter search phrase.'}
             </p>
           </div>
         ) : (
@@ -724,6 +810,7 @@ export default function DashboardOpportunitiesPage() {
                 <div className="grid gap-4">
                   {group.items.map((item) => {
                     const aiMatch = getAiMatchMeta(item.score)
+                    const isHidden = hiddenIdSet.has(item.id)
 
                     return (
                       <article
@@ -732,6 +819,32 @@ export default function DashboardOpportunitiesPage() {
                       >
                         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(34,211,238,0.07),transparent_30%)] opacity-0 transition group-hover:opacity-100" />
                         <div className="relative">
+                          <div className="mb-3 flex items-center justify-end gap-2">
+                            {isHidden ? (
+                              <>
+                                <Badge className="border-amber-500/30 bg-amber-500/10 uppercase tracking-[0.16em] text-amber-800 dark:text-amber-100">
+                                  Hidden
+                                </Badge>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  onClick={() => unhideOpportunity(item.id)}
+                                  className="h-8 rounded-full border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:bg-slate-800"
+                                >
+                                  Unhide {item.title}
+                                </Button>
+                              </>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => hideOpportunity(item.id)}
+                                className="h-8 rounded-full border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:bg-slate-800"
+                              >
+                                Hide {item.title}
+                              </Button>
+                            )}
+                          </div>
                           <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
                             <div className="max-w-3xl">
                               <div className="flex flex-wrap gap-2">

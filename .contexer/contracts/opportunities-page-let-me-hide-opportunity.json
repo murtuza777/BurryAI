@@ -1,0 +1,244 @@
+{
+  "version": 1,
+  "id": "opportunities-page-let-me-hide-opportunity",
+  "goal": "On the opportunities page, let me hide an opportunity I am not interested in with a Hide button on each result card. A hidden card disappears from the results. A 'Show hidden' toggle brings the hidden ones back, marked as hidden, each with an Unhide button. Hidden opportunities stay hidden after the page is reloaded.",
+  "summary": "Drafted by the Intent agent from the goal.",
+  "source": "llm",
+  "created_at": "2026-12-19T18:28:21Z",
+  "origin": "",
+  "approval": {
+    "by": "--yes (not reviewed by a person)",
+    "at": "2026-12-19T18:28:21Z",
+    "sha256": "871c30bb4d8e56da1e8caf1457b4f21dbd47437228c6002095c20bbd6c08ea28"
+  },
+  "criteria": [
+    {
+      "id": "hide-opportunity-card",
+      "description": "Hiding one opportunity removes only that card from the visible results and leaves another result visible.",
+      "verification_method": "interactive_test",
+      "check": {
+        "steps": [
+          {
+            "action": "goto",
+            "value": "/dashboard/opportunities"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Hide Frontend Developer 1"
+            }
+          }
+        ],
+        "expect": [
+          {
+            "kind": "hidden",
+            "target": {
+              "role": "link",
+              "name": "Frontend Developer 1"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "role": "link",
+              "name": "Frontend Developer 2"
+            }
+          },
+          {
+            "kind": "no_errors"
+          }
+        ]
+      }
+    },
+    {
+      "id": "show-hidden-opportunities",
+      "description": "Turning on Show hidden brings a hidden opportunity back marked as hidden and with an Unhide button.",
+      "verification_method": "interactive_test",
+      "check": {
+        "steps": [
+          {
+            "action": "goto",
+            "value": "/dashboard/opportunities"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Hide Frontend Developer 1"
+            }
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Show hidden"
+            }
+          }
+        ],
+        "expect": [
+          {
+            "kind": "visible",
+            "target": {
+              "role": "link",
+              "name": "Frontend Developer 1"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Hidden"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "role": "button",
+              "name": "Unhide Frontend Developer 1"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "role": "link",
+              "name": "Frontend Developer 2"
+            }
+          },
+          {
+            "kind": "no_errors"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unhide-opportunity-card",
+      "description": "Unhiding a hidden opportunity returns it to the normal results and does not affect another opportunity.",
+      "verification_method": "interactive_test",
+      "check": {
+        "steps": [
+          {
+            "action": "goto",
+            "value": "/dashboard/opportunities"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Hide Frontend Developer 1"
+            }
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Show hidden"
+            }
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Unhide Frontend Developer 1"
+            }
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Show hidden"
+            }
+          }
+        ],
+        "expect": [
+          {
+            "kind": "visible",
+            "target": {
+              "role": "link",
+              "name": "Frontend Developer 1"
+            }
+          },
+          {
+            "kind": "hidden",
+            "target": {
+              "role": "button",
+              "name": "Unhide Frontend Developer 1"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "role": "link",
+              "name": "Frontend Developer 2"
+            }
+          },
+          {
+            "kind": "no_errors"
+          }
+        ]
+      }
+    },
+    {
+      "id": "hidden-persists-after-reload",
+      "description": "A hidden opportunity stays hidden after reload and still appears as hidden when Show hidden is turned on again.",
+      "verification_method": "interactive_test",
+      "check": {
+        "steps": [
+          {
+            "action": "goto",
+            "value": "/dashboard/opportunities"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Hide Frontend Developer 1"
+            }
+          },
+          {
+            "action": "goto",
+            "value": "/dashboard/opportunities"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Show hidden"
+            }
+          }
+        ],
+        "expect": [
+          {
+            "kind": "visible",
+            "target": {
+              "role": "link",
+              "name": "Frontend Developer 1"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Hidden"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "role": "button",
+              "name": "Unhide Frontend Developer 1"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "role": "link",
+              "name": "Frontend Developer 2"
+            }
+          },
+          {
+            "kind": "no_errors"
+          }
+        ]
+      }
+    }
+  ]
+}

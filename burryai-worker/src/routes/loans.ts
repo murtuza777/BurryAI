@@ -1,7 +1,7 @@
 import { Hono } from "hono"
 import { z } from "zod"
 import { requireAuth } from "../middleware/auth"
-import { createLoan, getMonthlyIncome, listLoans } from "../services/financial-data"
+import { createLoan, getMonthlyIncome, listLoans, recordLoanPayment } from "../services/financial-data"
 import type { AppEnv } from "../types"
 
 const loanInputSchema = z
@@ -145,6 +145,34 @@ loansRoutes.get("/", async (c) => {
     })
   } catch {
     return c.json({ error: "Failed to fetch loans" }, 500)
+  }
+})
+
+loansRoutes.post("/:id/payment", async (c) => {
+  let payload: unknown
+  try {
+    payload = await c.req.json()
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400)
+  }
+
+  const parsed = z.object({ amount: z.coerce.number().positive() }).safeParse(payload)
+  if (!parsed.success) {
+    return c.json({ error: "Invalid request body" }, 400)
+  }
+
+  try {
+    const userId = c.get("userId")
+    const loanId = c.req.param("id")
+    const loan = await recordLoanPayment(c.env.DB, userId, loanId, parsed.data.amount)
+
+    if (!loan) {
+      return c.json({ error: "Loan not found" }, 404)
+    }
+
+    return c.json({ loan })
+  } catch {
+    return c.json({ error: "Failed to record payment" }, 500)
   }
 })
 

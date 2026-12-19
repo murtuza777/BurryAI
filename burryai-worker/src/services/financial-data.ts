@@ -60,6 +60,31 @@ export async function createExpense(
     .first<ExpenseRow>()
 }
 
+export async function updateExpense(
+  db: D1Database,
+  userId: string,
+  expenseId: string,
+  input: CreateExpenseInput
+): Promise<ExpenseRow | null> {
+  const result = await db
+    .prepare(
+      "UPDATE expenses SET amount = ?1, category = ?2, description = ?3, date = ?4, updated_at = CURRENT_TIMESTAMP WHERE id = ?5 AND user_id = ?6"
+    )
+    .bind(input.amount, input.category, input.description, input.date, expenseId, userId)
+    .run()
+
+  if (!result.meta.changes || result.meta.changes === 0) {
+    return null
+  }
+
+  return await db
+    .prepare(
+      "SELECT id, user_id, amount, category, description, date, created_at, updated_at FROM expenses WHERE id = ?1 AND user_id = ?2 LIMIT 1"
+    )
+    .bind(expenseId, userId)
+    .first<ExpenseRow>()
+}
+
 export async function listExpenses(db: D1Database, userId: string): Promise<ExpenseRow[]> {
   const result = await db
     .prepare(
@@ -120,4 +145,36 @@ export async function getMonthlyIncome(db: D1Database, userId: string): Promise<
     .first<{ monthly_income: number }>()
 
   return profile?.monthly_income ?? 0
+}
+
+export async function recordLoanPayment(
+  db: D1Database,
+  userId: string,
+  loanId: string,
+  amount: number
+): Promise<LoanRow | null> {
+  const loan = await db
+    .prepare("SELECT id, remaining_balance FROM loans WHERE id = ?1 AND user_id = ?2 LIMIT 1")
+    .bind(loanId, userId)
+    .first<{ id: string; remaining_balance: number }>()
+
+  if (!loan) {
+    return null
+  }
+
+  const nextBalance = Math.max(Number(loan.remaining_balance) - amount, 0)
+
+  await db
+    .prepare(
+      "UPDATE loans SET remaining_balance = ?1, updated_at = CURRENT_TIMESTAMP WHERE id = ?2 AND user_id = ?3"
+    )
+    .bind(nextBalance, loanId, userId)
+    .run()
+
+  return await db
+    .prepare(
+      "SELECT id, user_id, loan_name, principal_amount, interest_rate, minimum_payment, remaining_balance, due_date, created_at, updated_at FROM loans WHERE id = ?1 AND user_id = ?2 LIMIT 1"
+    )
+    .bind(loanId, userId)
+    .first<LoanRow>()
 }
