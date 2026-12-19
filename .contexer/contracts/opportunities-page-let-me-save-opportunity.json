@@ -1,0 +1,255 @@
+{
+  "version": 1,
+  "id": "opportunities-page-let-me-save-opportunity",
+  "goal": "On the opportunities page, let me save an opportunity with a Save button on each result card. A saved card shows that it is saved and can be unsaved. A 'Saved only' toggle shows just the saved ones. Saved opportunities are still saved after the page is reloaded.",
+  "summary": "Drafted by the Intent agent from the goal.",
+  "source": "llm",
+  "created_at": "2026-12-19T15:23:59Z",
+  "origin": "",
+  "approval": {
+    "by": "--yes (not reviewed by a person)",
+    "at": "2026-12-19T15:23:59Z",
+    "sha256": "4469449ca4bb3c39db65cd80db8ded9a6fd5e72d7beabaabda9533d00cd4cac9"
+  },
+  "criteria": [
+    {
+      "id": "save-opportunity-from-card",
+      "description": "Saving an opportunity from its result card shows that saved state on that card.",
+      "verification_method": "interactive_test",
+      "check": {
+        "steps": [
+          {
+            "action": "goto",
+            "value": "/dashboard/opportunities"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Save Frontend Developer 1"
+            }
+          }
+        ],
+        "expect": [
+          {
+            "kind": "visible",
+            "target": {
+              "role": "button",
+              "name": "Unsave Frontend Developer 1"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Frontend Developer 1"
+            }
+          },
+          {
+            "kind": "no_errors"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unsave-opportunity-from-card",
+      "description": "A saved opportunity can be unsaved from its result card.",
+      "verification_method": "interactive_test",
+      "check": {
+        "steps": [
+          {
+            "action": "goto",
+            "value": "/dashboard/opportunities"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Save Frontend Developer 2"
+            }
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Unsave Frontend Developer 2"
+            }
+          }
+        ],
+        "expect": [
+          {
+            "kind": "visible",
+            "target": {
+              "role": "button",
+              "name": "Save Frontend Developer 2"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Frontend Developer 2"
+            }
+          },
+          {
+            "kind": "no_errors"
+          }
+        ]
+      }
+    },
+    {
+      "id": "saved-only-shows-saved-cards",
+      "description": "Turning on Saved only shows saved opportunities and hides unsaved opportunities.",
+      "verification_method": "interactive_test",
+      "check": {
+        "steps": [
+          {
+            "action": "goto",
+            "value": "/dashboard/opportunities"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Save Frontend Developer 1"
+            }
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Save Frontend Developer 3"
+            }
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Saved only"
+            }
+          }
+        ],
+        "expect": [
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Frontend Developer 1"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Frontend Developer 3"
+            }
+          },
+          {
+            "kind": "hidden",
+            "target": {
+              "text": "Frontend Developer 2"
+            }
+          },
+          {
+            "kind": "no_errors"
+          }
+        ]
+      }
+    },
+    {
+      "id": "saved-only-toggle-off-restores-all",
+      "description": "Turning Saved only back off restores the unsaved opportunities to the list.",
+      "verification_method": "interactive_test",
+      "check": {
+        "steps": [
+          {
+            "action": "goto",
+            "value": "/dashboard/opportunities"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Save Frontend Developer 1"
+            }
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Saved only"
+            }
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Saved only"
+            }
+          }
+        ],
+        "expect": [
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Frontend Developer 1"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Frontend Developer 2"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Frontend Developer 3"
+            }
+          },
+          {
+            "kind": "no_errors"
+          }
+        ]
+      }
+    },
+    {
+      "id": "saved-opportunities-persist-after-reload",
+      "description": "A saved opportunity is still saved after the Opportunities page is reloaded.",
+      "verification_method": "interactive_test",
+      "check": {
+        "steps": [
+          {
+            "action": "goto",
+            "value": "/dashboard/opportunities"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Save Frontend Developer 3"
+            }
+          },
+          {
+            "action": "goto",
+            "value": "/dashboard/opportunities"
+          }
+        ],
+        "expect": [
+          {
+            "kind": "visible",
+            "target": {
+              "role": "button",
+              "name": "Unsave Frontend Developer 3"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Frontend Developer 3"
+            }
+          },
+          {
+            "kind": "no_errors"
+          }
+        ]
+      }
+    }
+  ]
+}
