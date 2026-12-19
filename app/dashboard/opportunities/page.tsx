@@ -17,6 +17,7 @@ import {
   PencilLine,
   Search,
   Sparkles,
+  Star,
   Wifi
 } from 'lucide-react'
 
@@ -62,6 +63,7 @@ const MODE_OPTIONS: Array<{ value: ModeFilter; label: string; icon: typeof MapPi
 
 const RADIUS_OPTIONS = [10, 25, 50, 100]
 const RESULT_OPTIONS = [24, 42, 60]
+const SAVED_OPPORTUNITIES_STORAGE_PREFIX = 'burryai.opportunities.saved'
 const SOURCE_BUCKET_ORDER: SourceBucket[] = ['hidden', 'direct', 'standard', 'popular']
 const SOURCE_BUCKET_LABELS: Record<SourceBucket, { title: string; description: string }> = {
   hidden: {
@@ -211,6 +213,10 @@ export default function DashboardOpportunitiesPage() {
   const [error, setError] = useState('')
   const [searchResult, setSearchResult] = useState<OpportunitySearchResponse | null>(null)
 
+  const [savedOpportunityIds, setSavedOpportunityIds] = useState<string[]>([])
+  const [savedOnly, setSavedOnly] = useState(false)
+  const savedIdSet = useMemo(() => new Set(savedOpportunityIds), [savedOpportunityIds])
+
   const [profileDraft, setProfileDraft] = useState<OpportunityProfileDraft>(EMPTY_PROFILE_DRAFT)
 
   const [filters, setFilters] = useState({
@@ -226,6 +232,32 @@ export default function DashboardOpportunitiesPage() {
   const filtersRef = useRef(filters)
   filtersRef.current = filters
   const hasInitializedRef = useRef(false)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    try {
+      const raw = window.localStorage.getItem(SAVED_OPPORTUNITIES_STORAGE_PREFIX)
+      const parsed = raw ? JSON.parse(raw) : []
+      setSavedOpportunityIds((prev) => {
+        const next = Array.isArray(parsed) ? parsed.filter((value): value is string => typeof value === 'string') : []
+        return next.length === prev.length && next.every((value, index) => value === prev[index]) ? prev : next
+      })
+    } catch {
+      // Ignore malformed storage or privacy errors.
+    }
+  }, [])
+
+  const toggleSavedOpportunity = useCallback((id: string) => {
+    setSavedOpportunityIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((value) => value !== id) : [...prev, id]
+      try {
+        window.localStorage.setItem(SAVED_OPPORTUNITIES_STORAGE_PREFIX, JSON.stringify(next))
+      } catch {
+        // Ignore storage quota/privacy errors.
+      }
+      return next
+    })
+  }, [])
 
   const updateFilters = useCallback((updater: (prev: typeof filters) => typeof filters) => {
     setFilters((prev) => {
@@ -391,9 +423,11 @@ export default function DashboardOpportunitiesPage() {
 
     return SOURCE_BUCKET_ORDER.map((bucket) => ({
       bucket,
-      items: searchResult.opportunities.filter((item) => item.source_bucket === bucket)
+      items: searchResult.opportunities.filter(
+        (item) => item.source_bucket === bucket && (!savedOnly || savedIdSet.has(item.id))
+      )
     })).filter((group) => group.items.length > 0)
-  }, [searchResult])
+  }, [searchResult, savedOnly, savedIdSet])
   const hasSavedOpportunityProfile = useMemo(
     () =>
       isOpportunityProfileConfigured({
@@ -567,16 +601,24 @@ export default function DashboardOpportunitiesPage() {
           ) : (
             <span className="min-h-8" aria-hidden />
           )}
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setShowFilters((prev) => !prev)}
-            className="h-8 shrink-0 rounded-full border-slate-200 bg-white px-3 text-xs text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:bg-slate-800"
-          >
-            <Filter className="mr-1.5 h-3.5 w-3.5" />
-            Filters
-            {showFilters ? <ChevronUp className="ml-1.5 h-3.5 w-3.5" /> : <ChevronDown className="ml-1.5 h-3.5 w-3.5" />}
-          </Button>
+          <div className="flex items-center gap-2">
+            <ToggleButton
+              active={savedOnly}
+              label="Saved only"
+              icon={Star}
+              onClick={() => setSavedOnly((prev) => !prev)}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowFilters((prev) => !prev)}
+              className="h-8 shrink-0 rounded-full border-slate-200 bg-white px-3 text-xs text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:bg-slate-800"
+            >
+              <Filter className="mr-1.5 h-3.5 w-3.5" />
+              Filters
+              {showFilters ? <ChevronUp className="ml-1.5 h-3.5 w-3.5" /> : <ChevronDown className="ml-1.5 h-3.5 w-3.5" />}
+            </Button>
+          </div>
         </div>
         {!hasSavedOpportunityProfile ? (
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
@@ -815,7 +857,7 @@ export default function DashboardOpportunitiesPage() {
 
                           <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">{item.match_reasons.join(' | ')}</p>
 
-                          <div className="mt-5">
+                          <div className="mt-5 flex flex-wrap items-center gap-3">
                             <a
                               href={item.url}
                               target="_blank"
@@ -825,6 +867,22 @@ export default function DashboardOpportunitiesPage() {
                               Open listing
                               <ArrowRight className="h-4 w-4" />
                             </a>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={savedIdSet.has(item.id) ? 'default' : 'outline'}
+                              onClick={() => toggleSavedOpportunity(item.id)}
+                              className={cn(
+                                'rounded-full',
+                                savedIdSet.has(item.id)
+                                  ? 'border border-cyan-400/60 bg-cyan-400 text-slate-950 hover:bg-cyan-300 dark:border-cyan-300/60 dark:bg-cyan-300 dark:hover:bg-cyan-200'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:bg-slate-800'
+                              )}
+                              aria-pressed={savedIdSet.has(item.id)}
+                            >
+                              <Star className={cn('mr-1.5 h-3.5 w-3.5', savedIdSet.has(item.id) && 'fill-current')} />
+                              {savedIdSet.has(item.id) ? `Unsave ${item.title}` : `Save ${item.title}`}
+                            </Button>
                           </div>
                         </div>
                       </article>
