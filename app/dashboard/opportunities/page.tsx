@@ -202,7 +202,7 @@ function ToggleButton(props: {
 
 export default function DashboardOpportunitiesPage() {
   const router = useRouter()
-  const { isGuest, loading: authLoading } = useAuth()
+  const { user, guestUser, isGuest, loading: authLoading } = useAuth()
 
   const [loading, setLoading] = useState(true)
   const [searching, setSearching] = useState(false)
@@ -210,6 +210,17 @@ export default function DashboardOpportunitiesPage() {
   const [showIntro, setShowIntro] = useState(false)
   const [error, setError] = useState('')
   const [searchResult, setSearchResult] = useState<OpportunitySearchResponse | null>(null)
+  const [appliedIds, setAppliedIds] = useState<string[]>([])
+  const [appliedHydrated, setAppliedHydrated] = useState(false)
+  const [appliedOnly, setAppliedOnly] = useState(false)
+
+  const storageKey = useMemo(
+    () =>
+      `opportunities:applied:${
+        user?.id ?? (guestUser?.name ? `guest-${guestUser.name}` : 'guest')
+      }`,
+    [user?.id, guestUser?.name]
+  )
 
   const [profileDraft, setProfileDraft] = useState<OpportunityProfileDraft>(EMPTY_PROFILE_DRAFT)
 
@@ -385,15 +396,59 @@ export default function DashboardOpportunitiesPage() {
     void run()
   }, [authLoading, isGuest, hydrateProfileDraft, runSearchWithDraft])
 
+  useEffect(() => {
+    setAppliedHydrated(false)
+    try {
+      const raw = window.localStorage.getItem(storageKey)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed)) {
+          setAppliedIds(parsed.filter((value): value is string => typeof value === 'string'))
+        } else {
+          setAppliedIds([])
+        }
+      } else {
+        setAppliedIds([])
+      }
+    } catch {
+      setAppliedIds([])
+    }
+    setAppliedHydrated(true)
+  }, [storageKey])
+
+  useEffect(() => {
+    if (!appliedHydrated) return
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(appliedIds))
+    } catch {
+      // Ignore storage failures (private mode, quota) so the page still works.
+    }
+  }, [appliedIds, appliedHydrated, storageKey])
+
+  const appliedIdSet = useMemo(() => new Set(appliedIds), [appliedIds])
+
+  const markApplied = useCallback((id: string) => {
+    setAppliedIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
+  }, [])
+
+  const undoApplied = useCallback((id: string) => {
+    setAppliedIds((prev) => prev.filter((value) => value !== id))
+  }, [])
+
   const remoteRegions = useMemo(() => fromCsv(profileDraft.remoteRegionsCsv), [profileDraft.remoteRegionsCsv])
+  const visibleOpportunities = useMemo(() => {
+    if (!searchResult) return []
+    if (!appliedOnly) return searchResult.opportunities
+    return searchResult.opportunities.filter((item) => appliedIdSet.has(item.id))
+  }, [searchResult, appliedOnly, appliedIdSet])
   const groupedResults = useMemo(() => {
     if (!searchResult) return []
 
     return SOURCE_BUCKET_ORDER.map((bucket) => ({
       bucket,
-      items: searchResult.opportunities.filter((item) => item.source_bucket === bucket)
+      items: visibleOpportunities.filter((item) => item.source_bucket === bucket)
     })).filter((group) => group.items.length > 0)
-  }, [searchResult])
+  }, [searchResult, visibleOpportunities])
   const hasSavedOpportunityProfile = useMemo(
     () =>
       isOpportunityProfileConfigured({
@@ -567,16 +622,19 @@ export default function DashboardOpportunitiesPage() {
           ) : (
             <span className="min-h-8" aria-hidden />
           )}
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setShowFilters((prev) => !prev)}
-            className="h-8 shrink-0 rounded-full border-slate-200 bg-white px-3 text-xs text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:bg-slate-800"
-          >
+          <div className="flex shrink-0 items-center gap-2">
+            <ToggleButton active={appliedOnly} label="Applied only" onClick={() => setAppliedOnly((prev) => !prev)} />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowFilters((prev) => !prev)}
+              className="h-8 shrink-0 rounded-full border-slate-200 bg-white px-3 text-xs text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:bg-slate-800"
+            >
             <Filter className="mr-1.5 h-3.5 w-3.5" />
             Filters
             {showFilters ? <ChevronUp className="ml-1.5 h-3.5 w-3.5" /> : <ChevronDown className="ml-1.5 h-3.5 w-3.5" />}
           </Button>
+          </div>
         </div>
         {!hasSavedOpportunityProfile ? (
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
@@ -675,7 +733,7 @@ export default function DashboardOpportunitiesPage() {
               <p className="text-xs uppercase tracking-[0.22em] text-slate-500 dark:text-slate-400">Results</p>
               <div className="mt-1 flex items-center gap-2">
                 <h3 className="text-lg font-semibold text-slate-900 sm:text-xl dark:text-slate-100">
-                  {searchResult ? `${searchResult.opportunities.length} matched listings` : 'No search run yet'}
+                  {searchResult ? `${visibleOpportunities.length} matched listings` : 'No search run yet'}
                 </h3>
                 {searching ? <Loader2 className="h-4 w-4 animate-spin text-cyan-500 dark:text-cyan-300" /> : null}
               </div>
@@ -702,11 +760,15 @@ export default function DashboardOpportunitiesPage() {
                 : 'Use Profile details once, then this page stays focused on hidden and useful opportunities.'}
             </p>
           </div>
-        ) : searchResult.opportunities.length === 0 ? (
+        ) : visibleOpportunities.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-8 text-center dark:border-slate-700 dark:bg-slate-950/40 sm:p-10">
-            <p className="text-base font-medium text-slate-800 dark:text-slate-200">No strong listings matched these filters</p>
+            <p className="text-base font-medium text-slate-800 dark:text-slate-200">
+              {appliedOnly ? 'No applied opportunities yet' : 'No strong listings matched these filters'}
+            </p>
             <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-              Try switching mode, broadening skills, or using a shorter search phrase.
+              {appliedOnly
+                ? 'Mark an opportunity as applied to see it here.'
+                : 'Try switching mode, broadening skills, or using a shorter search phrase.'}
             </p>
           </div>
         ) : (
@@ -744,6 +806,11 @@ export default function DashboardOpportunitiesPage() {
                                 <Badge className="border-slate-200 bg-slate-100 text-slate-700 capitalize dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
                                   {item.listing_quality}
                                 </Badge>
+                                {appliedIdSet.has(item.id) ? (
+                                  <Badge className="border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-100">
+                                    Applied
+                                  </Badge>
+                                ) : null}
                                 {item.posted_date ? (
                                   <Badge className="border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-100 flex items-center gap-1 font-medium">
                                     <Clock className="h-3 w-3" />
@@ -815,7 +882,7 @@ export default function DashboardOpportunitiesPage() {
 
                           <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">{item.match_reasons.join(' | ')}</p>
 
-                          <div className="mt-5">
+                          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
                             <a
                               href={item.url}
                               target="_blank"
@@ -825,6 +892,24 @@ export default function DashboardOpportunitiesPage() {
                               Open listing
                               <ArrowRight className="h-4 w-4" />
                             </a>
+                            {appliedIdSet.has(item.id) ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => undoApplied(item.id)}
+                                className="h-8 rounded-full border-slate-200 bg-white px-3 text-xs text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:bg-slate-800"
+                              >
+                                Undo applied
+                              </Button>
+                            ) : (
+                              <Button
+                                type="button"
+                                onClick={() => markApplied(item.id)}
+                                className="h-8 rounded-full border border-cyan-400/60 bg-cyan-400 px-3 text-xs font-semibold text-slate-950 hover:bg-cyan-300 dark:border-cyan-300/60 dark:bg-cyan-300 dark:hover:bg-cyan-200"
+                              >
+                                Mark applied
+                              </Button>
+                            )}
                           </div>
                         </div>
                       </article>
