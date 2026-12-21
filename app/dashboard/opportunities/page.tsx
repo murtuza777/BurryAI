@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button'
 import ResumeUpload from '@/components/dashboard/features/ResumeUpload'
 import FinanceLoader from '@/components/ui/FinanceLoader'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { useAuth } from '@/contexts/AuthContext'
 import {
   getFinancialProfile,
@@ -63,6 +64,27 @@ const MODE_OPTIONS: Array<{ value: ModeFilter; label: string; icon: typeof MapPi
 const RADIUS_OPTIONS = [10, 25, 50, 100]
 const RESULT_OPTIONS = [24, 42, 60]
 const SOURCE_BUCKET_ORDER: SourceBucket[] = ['hidden', 'direct', 'standard', 'popular']
+const OPPORTUNITY_NOTES_STORAGE_KEY = 'burryai.opportunity-notes.v1'
+type OpportunityNotes = Record<string, string>
+
+function readStoredNotes(): OpportunityNotes {
+  if (typeof window === 'undefined') return {}
+  try {
+    const raw = window.localStorage.getItem(OPPORTUNITY_NOTES_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object') return {}
+    const notes: OpportunityNotes = {}
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof value === 'string' && value.trim().length > 0) {
+        notes[key] = value
+      }
+    }
+    return notes
+  } catch {
+    return {}
+  }
+}
 const SOURCE_BUCKET_LABELS: Record<SourceBucket, { title: string; description: string }> = {
   hidden: {
     title: 'Hidden and niche matches',
@@ -210,6 +232,11 @@ export default function DashboardOpportunitiesPage() {
   const [showIntro, setShowIntro] = useState(false)
   const [error, setError] = useState('')
   const [searchResult, setSearchResult] = useState<OpportunitySearchResponse | null>(null)
+
+  const [notes, setNotes] = useState<OpportunityNotes>({})
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null)
+  const [noteDraft, setNoteDraft] = useState('')
+  const [notesOnly, setNotesOnly] = useState(false)
 
   const [profileDraft, setProfileDraft] = useState<OpportunityProfileDraft>(EMPTY_PROFILE_DRAFT)
 
@@ -406,6 +433,67 @@ export default function DashboardOpportunitiesPage() {
   const hasResumeOnFile = useMemo(
     () => hasResumeUploaded(profileDraft),
     [profileDraft.resumeSummary, profileDraft.resumeText]
+  )
+
+  useEffect(() => {
+    setNotes(readStoredNotes())
+  }, [])
+
+  const persistNotes = useCallback((next: OpportunityNotes) => {
+    setNotes(next)
+    try {
+      window.localStorage.setItem(OPPORTUNITY_NOTES_STORAGE_KEY, JSON.stringify(next))
+    } catch {
+      // Ignore storage write failures; in-memory state still updates.
+    }
+  }, [])
+
+  const startAddNote = useCallback((id: string) => {
+    setEditingNoteId(id)
+    setNoteDraft('')
+  }, [])
+
+  const startEditNote = useCallback((id: string, existing: string) => {
+    setEditingNoteId(id)
+    setNoteDraft(existing)
+  }, [])
+
+  const cancelNote = useCallback(() => {
+    setEditingNoteId(null)
+    setNoteDraft('')
+  }, [])
+
+  const saveNote = useCallback((id: string) => {
+    const text = noteDraft.trim()
+    setEditingNoteId(null)
+    setNoteDraft('')
+    if (!text) return
+    persistNotes({ ...notes, [id]: text })
+  }, [noteDraft, notes, persistNotes])
+
+  const deleteNote = useCallback((id: string) => {
+    const next = { ...notes }
+    delete next[id]
+    persistNotes(next)
+    setEditingNoteId((current) => (current === id ? null : current))
+  }, [notes, persistNotes])
+
+  const filteredGroupedResults = useMemo(() => {
+    if (!notesOnly) return groupedResults
+    const hasAnyNote = groupedResults.some((group) =>
+      group.items.some((item) => Boolean(notes[item.id]))
+    )
+    if (hasAnyNote) return groupedResults
+    return groupedResults
+      .map((group) => ({
+        ...group,
+        items: group.items.filter((item) => Boolean(notes[item.id]))
+      }))
+      .filter((group) => group.items.length > 0)
+  }, [groupedResults, notesOnly, notes])
+  const hasAnyFilteredResult = useMemo(
+    () => filteredGroupedResults.reduce((count, group) => count + group.items.length, 0) > 0,
+    [filteredGroupedResults]
   )
 
   if (authLoading || loading) {
@@ -680,11 +768,25 @@ export default function DashboardOpportunitiesPage() {
                 {searching ? <Loader2 className="h-4 w-4 animate-spin text-cyan-500 dark:text-cyan-300" /> : null}
               </div>
             </div>
-            {searchResult ? (
-              <Badge className="shrink-0 border-slate-200 bg-slate-100 text-slate-700 capitalize dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200">
-                Mode: {searchResult.filters_applied.mode}
-              </Badge>
-            ) : null}
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2">
+                <input
+                  id="notes-only"
+                  type="checkbox"
+                  checked={notesOnly}
+                  onChange={(event) => setNotesOnly(event.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-cyan-500 focus:ring-cyan-400 dark:border-slate-600"
+                />
+                <Label htmlFor="notes-only" className="text-xs font-medium text-slate-700 dark:text-slate-200">
+                  With notes only
+                </Label>
+              </div>
+              {searchResult ? (
+                <Badge className="shrink-0 border-slate-200 bg-slate-100 text-slate-700 capitalize dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200">
+                  Mode: {searchResult.filters_applied.mode}
+                </Badge>
+              ) : null}
+            </div>
           </div>
         </div>
 
@@ -702,16 +804,20 @@ export default function DashboardOpportunitiesPage() {
                 : 'Use Profile details once, then this page stays focused on hidden and useful opportunities.'}
             </p>
           </div>
-        ) : searchResult.opportunities.length === 0 ? (
+        ) : !hasAnyFilteredResult ? (
           <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-8 text-center dark:border-slate-700 dark:bg-slate-950/40 sm:p-10">
-            <p className="text-base font-medium text-slate-800 dark:text-slate-200">No strong listings matched these filters</p>
+            <p className="text-base font-medium text-slate-800 dark:text-slate-200">
+              {notesOnly ? 'No opportunities with notes yet' : 'No strong listings matched these filters'}
+            </p>
             <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-              Try switching mode, broadening skills, or using a shorter search phrase.
+              {notesOnly
+                ? 'Add a note to an opportunity to see it here.'
+                : 'Try switching mode, broadening skills, or using a shorter search phrase.'}
             </p>
           </div>
         ) : (
           <div className="space-y-6">
-            {groupedResults.map((group) => (
+            {filteredGroupedResults.map((group) => (
               <div key={group.bucket} className="space-y-4">
                 <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3 dark:border-slate-800/70 dark:bg-slate-950/40 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-3">
                   <div className="min-w-0">
@@ -825,6 +931,71 @@ export default function DashboardOpportunitiesPage() {
                               Open listing
                               <ArrowRight className="h-4 w-4" />
                             </a>
+                          </div>
+
+                          <div className="mt-5 border-t border-slate-200/80 pt-4 dark:border-slate-800/80">
+                            {editingNoteId === item.id ? (
+                              <div className="space-y-2">
+                                <textarea
+                                  value={noteDraft}
+                                  onChange={(event) => setNoteDraft(event.target.value)}
+                                  rows={3}
+                                  aria-label="Opportunity note"
+                                  placeholder="Add a private note about this opportunity"
+                                  className="w-full resize-y rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/30 dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-100 dark:placeholder:text-slate-500"
+                                />
+                                <div className="flex flex-wrap gap-2">
+                                  <Button
+                                    type="button"
+                                    onClick={() => saveNote(item.id)}
+                                    className="h-8 rounded-full border border-cyan-400/60 bg-cyan-400 px-3 text-xs font-semibold text-slate-950 hover:bg-cyan-300 dark:border-cyan-300/60 dark:bg-cyan-300 dark:hover:bg-cyan-200"
+                                  >
+                                    Save note
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={cancelNote}
+                                    className="h-8 rounded-full border-slate-200 bg-white px-3 text-xs text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:bg-slate-800"
+                                  >
+                                    Cancel
+                                  </Button>
+                                </div>
+                              </div>
+                            ) : notes[item.id] ? (
+                              <div className="space-y-2">
+                                <p className="whitespace-pre-wrap text-sm leading-6 text-slate-700 dark:text-slate-200">
+                                  {notes[item.id]}
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => startEditNote(item.id, notes[item.id])}
+                                    className="h-8 rounded-full border-slate-200 bg-white px-3 text-xs text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:bg-slate-800"
+                                  >
+                                    Edit note
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => deleteNote(item.id)}
+                                    className="h-8 rounded-full border-rose-200 bg-white px-3 text-xs text-rose-600 hover:bg-rose-50 dark:border-rose-500/40 dark:bg-slate-900/70 dark:text-rose-200 dark:hover:bg-rose-500/10"
+                                  >
+                                    Delete note
+                                  </Button>
+                                </div>
+                              </div>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => startAddNote(item.id)}
+                                className="h-8 rounded-full border-slate-200 bg-white px-3 text-xs text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:bg-slate-800"
+                              >
+                                Add note
+                              </Button>
+                            )}
                           </div>
                         </div>
                       </article>
