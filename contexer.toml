@@ -1,0 +1,29 @@
+[app]
+start = "npm run dev -- --port {port}"
+host = "localhost"
+ready_path = "/login"
+ready_timeout = 240
+install = false
+env = { WORKER_API_BASE_URL = "http://127.0.0.1:8787" }
+reset = "npx wrangler d1 execute burryai-db --local --config burryai-worker/wrangler.jsonc --persist-to burryai-worker/.wrangler/state --file tests/contexer/seed.sql"
+
+[[app.services]]
+name = "worker"
+start = "npm run dev"
+cwd = "burryai-worker"
+port = 8787
+ready_timeout = 180
+
+[auth]
+url = "/login"
+steps = [
+  { action = "fill", target = { placeholder = "Email address" }, value = "${CONTEXER_TEST_EMAIL}" },
+  { action = "fill", target = { placeholder = "Password" }, value = "${CONTEXER_TEST_PASSWORD}" },
+  { action = "click", target = { role = "button", name = "Sign In" } },
+]
+expect = [{ kind = "url", contains = "/dashboard" }]
+
+[agent]
+name = "opencode"
+model = "azure/DeepSeek-V4.1-Flash-1017"
+max_attempts = 3
