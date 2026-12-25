@@ -1,7 +1,7 @@
 import { Hono } from "hono"
 import { z } from "zod"
 import { requireAuth } from "../middleware/auth"
-import { createLoan, getMonthlyIncome, listLoans } from "../services/financial-data"
+import { createLoan, getMonthlyIncome, listLoans, updateLoan } from "../services/financial-data"
 import type { AppEnv } from "../types"
 
 const loanInputSchema = z
@@ -145,6 +145,26 @@ loansRoutes.get("/", async (c) => {
     })
   } catch {
     return c.json({ error: "Failed to fetch loans" }, 500)
+  }
+})
+
+loansRoutes.patch("/:id", async (c) => {
+  const body = await readLoanBody(c.req.raw)
+  if (!body.ok) {
+    return c.json({ error: body.error }, 400)
+  }
+
+  try {
+    const userId = c.get("userId")
+    const loanId = c.req.param("id")
+    const loan = await updateLoan(c.env.DB, userId, loanId, body.value)
+    if (!loan) {
+      return c.json({ error: "Loan not found" }, 404)
+    }
+
+    return c.json({ loan })
+  } catch {
+    return c.json({ error: "Failed to update loan" }, 500)
   }
 })
 

@@ -21,6 +21,7 @@ import {
   deleteExpense,
   getFinancialProfile,
   getExpenses,
+  updateLoan,
   updateFinancialProfile,
   type ExpenseItem,
   type RiskTolerance,
@@ -145,7 +146,16 @@ export default function DashboardProfilePage() {
   })
   const [spendingRows, setSpendingRows] = useState<SpendingRow[]>(buildDefaultSpendingRows)
   const [storedSpendingExpenseIds, setStoredSpendingExpenseIds] = useState<string[]>([])
-  const [loans, setLoans] = useState<Array<{ id: string; loan_name: string; remaining_balance: number; interest_rate: number; minimum_payment: number; due_date: string | null }>>([])
+  const [loans, setLoans] = useState<Array<{ id: string; loan_name: string; principal_amount: number; remaining_balance: number; interest_rate: number; minimum_payment: number; due_date: string | null }>>([])
+  const [editingLoanId, setEditingLoanId] = useState<string | null>(null)
+  const [editLoanForm, setEditLoanForm] = useState({
+    loan_name: '',
+    loan_amount: '',
+    interest_rate: '',
+    monthly_payment: '',
+    next_payment_date: ''
+  })
+  const [editLoanError, setEditLoanError] = useState('')
   const [newLoan, setNewLoan] = useState({
     loan_name: '',
     loan_amount: 0,
@@ -319,6 +329,58 @@ export default function DashboardProfilePage() {
       setSuccess('Loan removed successfully.')
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : 'Failed to delete loan')
+    }
+  }
+
+  function handleStartEditLoan(loan: { id: string; loan_name: string; principal_amount: number; remaining_balance: number; interest_rate: number; minimum_payment: number; due_date: string | null }) {
+    setEditLoanError('')
+    setSuccess('')
+    setEditingLoanId(loan.id)
+    setEditLoanForm({
+      loan_name: loan.loan_name,
+      loan_amount: String(loan.principal_amount),
+      interest_rate: String(loan.interest_rate),
+      monthly_payment: String(loan.minimum_payment),
+      next_payment_date: loan.due_date ?? ''
+    })
+  }
+
+  function handleCancelEditLoan() {
+    setEditingLoanId(null)
+    setEditLoanError('')
+    setEditLoanForm({
+      loan_name: '',
+      loan_amount: '',
+      interest_rate: '',
+      monthly_payment: '',
+      next_payment_date: ''
+    })
+  }
+
+  async function handleSaveEditLoan(id: string) {
+    setEditLoanError('')
+
+    const amount = editLoanForm.loan_amount.trim() === '' ? NaN : Number(editLoanForm.loan_amount)
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setEditLoanError('Enter an amount greater than 0.')
+      return
+    }
+
+    setError('')
+    setSuccess('')
+    try {
+      const updatedLoan = await updateLoan(id, {
+        loan_name: editLoanForm.loan_name || undefined,
+        loan_amount: amount,
+        interest_rate: Number(editLoanForm.interest_rate || 0),
+        monthly_payment: Number(editLoanForm.monthly_payment || 0),
+        next_payment_date: editLoanForm.next_payment_date || undefined
+      })
+      setLoans((prev) => prev.map((loan) => (loan.id === id ? updatedLoan : loan)))
+      setEditingLoanId(null)
+      setSuccess('Loan updated successfully.')
+    } catch (editError) {
+      setEditLoanError(editError instanceof Error ? editError.message : 'Failed to update loan')
     }
   }
 
@@ -786,6 +848,85 @@ export default function DashboardProfilePage() {
                 ) : (
                   loans.map((loan) => (
                     <div key={loan.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800/80 dark:bg-slate-950/70">
+                      {editingLoanId === loan.id && (
+                        <div className="mb-3 space-y-2">
+                          <div className="space-y-1">
+                            <Label htmlFor={`edit-loan-name-${loan.id}`} className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                              Loan name (e.g. Student Loan)
+                            </Label>
+                            <Input
+                              id={`edit-loan-name-${loan.id}`}
+                              value={editLoanForm.loan_name}
+                              onChange={(event) =>
+                                setEditLoanForm((prev) => ({ ...prev, loan_name: event.target.value }))
+                              }
+                              className="border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus-visible:ring-cyan-500 dark:border-cyan-500/30 dark:bg-slate-950/70 dark:text-slate-100 dark:placeholder:text-slate-500"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label htmlFor={`edit-loan-amount-${loan.id}`} className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                              Loan amount
+                            </Label>
+                            <Input
+                              id={`edit-loan-amount-${loan.id}`}
+                              type="number"
+                              value={editLoanForm.loan_amount}
+                              onChange={(event) =>
+                                setEditLoanForm((prev) => ({ ...prev, loan_amount: event.target.value }))
+                              }
+                              className="border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus-visible:ring-cyan-500 dark:border-cyan-500/30 dark:bg-slate-950/70 dark:text-slate-100 dark:placeholder:text-slate-500"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label htmlFor={`edit-loan-rate-${loan.id}`} className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                              Interest rate (%)
+                            </Label>
+                            <Input
+                              id={`edit-loan-rate-${loan.id}`}
+                              type="number"
+                              value={editLoanForm.interest_rate}
+                              onChange={(event) =>
+                                setEditLoanForm((prev) => ({ ...prev, interest_rate: event.target.value }))
+                              }
+                              className="border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus-visible:ring-cyan-500 dark:border-cyan-500/30 dark:bg-slate-950/70 dark:text-slate-100 dark:placeholder:text-slate-500"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label htmlFor={`edit-loan-payment-${loan.id}`} className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                              Monthly payment (0 if deferred)
+                            </Label>
+                            <Input
+                              id={`edit-loan-payment-${loan.id}`}
+                              type="number"
+                              value={editLoanForm.monthly_payment}
+                              onChange={(event) =>
+                                setEditLoanForm((prev) => ({ ...prev, monthly_payment: event.target.value }))
+                              }
+                              className="border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus-visible:ring-cyan-500 dark:border-cyan-500/30 dark:bg-slate-950/70 dark:text-slate-100 dark:placeholder:text-slate-500"
+                            />
+                          </div>
+                          {editLoanError ? (
+                            <p className="text-sm text-rose-600 dark:text-rose-400">{editLoanError}</p>
+                          ) : null}
+                          <div className="flex gap-2">
+                            <Button
+                              type="button"
+                              onClick={() => void handleSaveEditLoan(loan.id)}
+                              className="rounded-xl border border-cyan-400/60 bg-cyan-400 px-4 py-2 font-semibold text-slate-950 hover:bg-cyan-300"
+                            >
+                              Save
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              onClick={handleCancelEditLoan}
+                              className="rounded-xl border-slate-200 bg-white px-4 py-2 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200 dark:hover:bg-slate-800"
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                       <div className="flex items-start justify-between gap-3">
                         <div className="space-y-1">
                           <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{loan.loan_name}</p>
@@ -799,16 +940,27 @@ export default function DashboardProfilePage() {
                             {loan.due_date ? ` | First payment ${loan.due_date}` : ' | First payment date not set'}
                           </p>
                         </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          onClick={() => void handleDeleteLoan(loan.id)}
-                          className="border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200 dark:hover:bg-slate-800"
-                          aria-label={`Delete ${loan.loan_name}`}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => handleStartEditLoan(loan)}
+                            aria-label={`Edit ${loan.loan_name}`}
+                            className="border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200 dark:hover:bg-slate-800"
+                          >
+                            Edit
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            onClick={() => void handleDeleteLoan(loan.id)}
+                            className="border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200 dark:hover:bg-slate-800"
+                            aria-label={`Delete ${loan.loan_name}`}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
                       </div>
                     </div>
                   ))

@@ -290,6 +290,29 @@ export async function createLoan(input: {
   return payload.loan
 }
 
+export async function updateLoan(
+  id: string,
+  input: {
+    loan_name?: string
+    loan_amount: number
+    interest_rate: number
+    monthly_payment: number
+    remaining_balance?: number
+    next_payment_date?: string
+  }
+): Promise<LoanItem> {
+  const response = await apiRequest(`loans/${id}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(input)
+  })
+  if (!response.ok) throw new Error(await parseError(response))
+  const payload = (await response.json()) as { loan: LoanItem }
+  return payload.loan
+}
+
 export async function getDashboardExpenseSummary(): Promise<DashboardExpenseSummary> {
   const response = await apiRequest("dashboard/expense-summary", { method: "GET" })
   if (!response.ok) throw new Error(await parseError(response))

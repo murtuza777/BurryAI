@@ -1,0 +1,576 @@
+{
+  "version": 1,
+  "id": "profile-page-dashboard-profile-saved-loans",
+  "goal": "On the profile page (/dashboard/profile), in \"Saved loans\", let me correct a loan I saved. Each saved loan has an \"Edit\" button that opens its values in a form with \"Save\" and \"Cancel\". Save updates that loan only and the new values are still there after reloading the page. Cancel closes the form and changes nothing. A loan amount that is empty, zero or negative is not saved and shows \"Enter an amount greater than 0.\".",
+  "summary": "Enable editing of saved loans on /dashboard/profile so a user can open an existing loan in an edit form, save valid changes to only that loan with persistence after reload, cancel without changes, and block empty, zero, or negative loan amounts with the specified validation message.",
+  "source": "llm",
+  "created_at": "2026-12-25T02:22:30Z",
+  "origin": "",
+  "approval": {
+    "by": "murtuza777",
+    "at": "2026-12-25T02:50:02Z",
+    "sha256": "ad8b5aea9d595cc2f9a77e73884e23ac6e0c21a2c55e9f8c1126c9bbc8c54593"
+  },
+  "criteria": [
+    {
+      "id": "crit-1",
+      "description": "Each saved loan in the Saved loans section exposes its own Edit action so a user can start correcting that specific loan.",
+      "verification_method": "interactive_test",
+      "check": {
+        "steps": [
+          {
+            "action": "goto",
+            "value": "/dashboard/profile"
+          }
+        ],
+        "expect": [
+          {
+            "kind": "visible",
+            "target": {
+              "role": "button",
+              "name": "Edit Car loan"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "role": "button",
+              "name": "Edit Student loan"
+            }
+          },
+          {
+            "kind": "no_errors"
+          }
+        ]
+      }
+    },
+    {
+      "id": "crit-2",
+      "description": "Clicking Edit for a saved loan opens an edit form for that loan with the loan's current values prefilled and shows Save and Cancel actions.",
+      "verification_method": "interactive_test",
+      "check": {
+        "steps": [
+          {
+            "action": "goto",
+            "value": "/dashboard/profile"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Edit Car loan"
+            }
+          }
+        ],
+        "expect": [
+          {
+            "kind": "visible",
+            "target": {
+              "role": "button",
+              "name": "Save"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "role": "button",
+              "name": "Cancel"
+            }
+          },
+          {
+            "kind": "value",
+            "target": {
+              "label": "Loan name (e.g. Student Loan)"
+            },
+            "equals": "Car loan"
+          },
+          {
+            "kind": "value",
+            "target": {
+              "label": "Loan amount"
+            },
+            "equals": "8000"
+          },
+          {
+            "kind": "value",
+            "target": {
+              "label": "Interest rate (%)"
+            },
+            "equals": "4.5"
+          },
+          {
+            "kind": "value",
+            "target": {
+              "label": "Monthly payment (0 if deferred)"
+            },
+            "equals": "150"
+          },
+          {
+            "kind": "no_errors"
+          }
+        ]
+      }
+    },
+    {
+      "id": "crit-3",
+      "description": "Saving valid edits updates only the selected saved loan and leaves the other saved loans unchanged.",
+      "verification_method": "interactive_test",
+      "check": {
+        "steps": [
+          {
+            "action": "goto",
+            "value": "/dashboard/profile"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Edit Car loan"
+            }
+          },
+          {
+            "action": "fill",
+            "target": {
+              "label": "Loan name (e.g. Student Loan)"
+            },
+            "value": "q1 atlas"
+          },
+          {
+            "action": "fill",
+            "target": {
+              "label": "Loan amount"
+            },
+            "value": "8123"
+          },
+          {
+            "action": "fill",
+            "target": {
+              "label": "Interest rate (%)"
+            },
+            "value": "5.1"
+          },
+          {
+            "action": "fill",
+            "target": {
+              "label": "Monthly payment (0 if deferred)"
+            },
+            "value": "165"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Save"
+            }
+          }
+        ],
+        "expect": [
+          {
+            "kind": "visible",
+            "target": {
+              "text": "q1 atlas"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Balance $8,123 | Rate 5.1%"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Monthly payment $165"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Student loan"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Balance $20,000 | Rate 6%"
+            }
+          },
+          {
+            "kind": "hidden",
+            "target": {
+              "text": "Car loan"
+            }
+          },
+          {
+            "kind": "no_errors"
+          }
+        ]
+      }
+    },
+    {
+      "id": "crit-4",
+      "description": "A saved loan edit persists after page reload; the updated values are still shown when returning to /dashboard/profile.",
+      "verification_method": "interactive_test",
+      "check": {
+        "steps": [
+          {
+            "action": "goto",
+            "value": "/dashboard/profile"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Edit Student loan"
+            }
+          },
+          {
+            "action": "fill",
+            "target": {
+              "label": "Loan name (e.g. Student Loan)"
+            },
+            "value": "q2 beacon"
+          },
+          {
+            "action": "fill",
+            "target": {
+              "label": "Loan amount"
+            },
+            "value": "20123"
+          },
+          {
+            "action": "fill",
+            "target": {
+              "label": "Interest rate (%)"
+            },
+            "value": "3.8"
+          },
+          {
+            "action": "fill",
+            "target": {
+              "label": "Monthly payment (0 if deferred)"
+            },
+            "value": "210"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Save"
+            }
+          },
+          {
+            "action": "goto",
+            "value": "/dashboard/profile"
+          }
+        ],
+        "expect": [
+          {
+            "kind": "visible",
+            "target": {
+              "text": "q2 beacon"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Balance $20,123 | Rate 3.8%"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Monthly payment $210"
+            }
+          },
+          {
+            "kind": "no_errors"
+          }
+        ]
+      }
+    },
+    {
+      "id": "crit-5",
+      "description": "Cancel closes the edit form and does not apply any typed changes to the saved loan.",
+      "verification_method": "interactive_test",
+      "check": {
+        "steps": [
+          {
+            "action": "goto",
+            "value": "/dashboard/profile"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Edit Car loan"
+            }
+          },
+          {
+            "action": "fill",
+            "target": {
+              "label": "Loan name (e.g. Student Loan)"
+            },
+            "value": "q3 cedar"
+          },
+          {
+            "action": "fill",
+            "target": {
+              "label": "Loan amount"
+            },
+            "value": "9999"
+          },
+          {
+            "action": "fill",
+            "target": {
+              "label": "Interest rate (%)"
+            },
+            "value": "9.9"
+          },
+          {
+            "action": "fill",
+            "target": {
+              "label": "Monthly payment (0 if deferred)"
+            },
+            "value": "333"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Cancel"
+            }
+          }
+        ],
+        "expect": [
+          {
+            "kind": "hidden",
+            "target": {
+              "role": "button",
+              "name": "Cancel"
+            }
+          },
+          {
+            "kind": "hidden",
+            "target": {
+              "text": "q3 cedar"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Car loan"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Balance $8,000 | Rate 4.5%"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Monthly payment $150"
+            }
+          },
+          {
+            "kind": "no_errors"
+          }
+        ]
+      }
+    },
+    {
+      "id": "crit-6",
+      "description": "If the loan amount is emptied while editing, Save does not commit the change and the form shows the validation message 'Enter an amount greater than 0.'.",
+      "verification_method": "interactive_test",
+      "check": {
+        "steps": [
+          {
+            "action": "goto",
+            "value": "/dashboard/profile"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Edit Car loan"
+            }
+          },
+          {
+            "action": "fill",
+            "target": {
+              "label": "Loan amount"
+            },
+            "value": ""
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Save"
+            }
+          }
+        ],
+        "expect": [
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Enter an amount greater than 0."
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "role": "button",
+              "name": "Save"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Car loan"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Balance $8,000 | Rate 4.5%"
+            }
+          },
+          {
+            "kind": "no_errors"
+          }
+        ]
+      }
+    },
+    {
+      "id": "crit-7",
+      "description": "If the edited loan amount is zero, Save does not commit the change and shows the validation message 'Enter an amount greater than 0.'.",
+      "verification_method": "interactive_test",
+      "check": {
+        "steps": [
+          {
+            "action": "goto",
+            "value": "/dashboard/profile"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Edit Car loan"
+            }
+          },
+          {
+            "action": "fill",
+            "target": {
+              "label": "Loan amount"
+            },
+            "value": "0"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Save"
+            }
+          }
+        ],
+        "expect": [
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Enter an amount greater than 0."
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "role": "button",
+              "name": "Save"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Car loan"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Balance $8,000 | Rate 4.5%"
+            }
+          },
+          {
+            "kind": "no_errors"
+          }
+        ]
+      }
+    },
+    {
+      "id": "crit-8",
+      "description": "If the edited loan amount is negative, Save does not commit the change and shows the validation message 'Enter an amount greater than 0.'.",
+      "verification_method": "interactive_test",
+      "check": {
+        "steps": [
+          {
+            "action": "goto",
+            "value": "/dashboard/profile"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Edit Car loan"
+            }
+          },
+          {
+            "action": "fill",
+            "target": {
+              "label": "Loan amount"
+            },
+            "value": "-25"
+          },
+          {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Save"
+            }
+          }
+        ],
+        "expect": [
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Enter an amount greater than 0."
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "role": "button",
+              "name": "Save"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Car loan"
+            }
+          },
+          {
+            "kind": "visible",
+            "target": {
+              "text": "Balance $8,000 | Rate 4.5%"
+            }
+          },
+          {
+            "kind": "no_errors"
+          }
+        ]
+      }
+    }
+  ]
+}

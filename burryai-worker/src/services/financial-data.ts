@@ -102,6 +102,40 @@ export async function createLoan(
     .first<LoanRow>()
 }
 
+export async function updateLoan(
+  db: D1Database,
+  userId: string,
+  loanId: string,
+  input: CreateLoanInput
+): Promise<LoanRow | null> {
+  const result = await db
+    .prepare(
+      "UPDATE loans SET loan_name = ?1, principal_amount = ?2, interest_rate = ?3, minimum_payment = ?4, remaining_balance = ?5, due_date = ?6 WHERE id = ?7 AND user_id = ?8"
+    )
+    .bind(
+      input.loan_name,
+      input.principal_amount,
+      input.interest_rate,
+      input.minimum_payment,
+      input.remaining_balance,
+      input.due_date,
+      loanId,
+      userId
+    )
+    .run()
+
+  if (!result.meta.changes || result.meta.changes === 0) {
+    return null
+  }
+
+  return await db
+    .prepare(
+      "SELECT id, user_id, loan_name, principal_amount, interest_rate, minimum_payment, remaining_balance, due_date, created_at, updated_at FROM loans WHERE id = ?1 AND user_id = ?2 LIMIT 1"
+    )
+    .bind(loanId, userId)
+    .first<LoanRow>()
+}
+
 export async function listLoans(db: D1Database, userId: string): Promise<LoanRow[]> {
   const result = await db
     .prepare(
